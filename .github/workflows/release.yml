@@ -1,0 +1,30 @@
+name: Foundry release
+on:
+  push:
+    branches: [main]
+    paths: [module.json]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: foundry-release
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash package.sh
+      - name: Publish verified package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version module.json)
+          gh release create "v$version" dist/module.json dist/kob-board-game.zip --target "$GITHUB_SHA" --title "KoB – Board Game $version" --generate-notes --latest
+          gh release download "v$version" --dir verify
+          cmp dist/module.json verify/module.json
+          cmp dist/kob-board-game.zip verify/kob-board-game.zip
+          for asset in module.json kob-board-game.zip; do
+            curl -fsSL --retry 5 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/$asset" | cmp - "dist/$asset"
+          done
